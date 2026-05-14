@@ -15,6 +15,7 @@
   font-weight: 700;
 }
 
+/* Extra wrapper to pin the board and shuffle the cards so we can scroll the board and the cards will shuffle */
 .pinWrap {
   min-height: 100vh;
   overflow: visible;

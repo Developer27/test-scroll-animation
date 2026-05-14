@@ -6,38 +6,37 @@ import styles from "./ShuffleCards.module.css";
 gsap.registerPlugin(ScrollTrigger);
 
 const Z_STEP = 34;
-/** Vertical offset of deck layers, matches initialFanStack */
+// Vertical offset of deck layers, matches initialFanStack
 const PEEK_UP = 13;
-/** Card height, as defined in CSS .card */
 const CARD_H = 250;
 
-/** Step fraction: right-edge breakaway */
-const FLY_LIFT_FRAC = 0.28;
-/** Step fraction: ascent to a peak slightly above the deck */
-const FLY_ASCENT_FRAC = 0.34;
-/** Step fraction: downward “back” motion and fade-out (remaining portion up to 1) */
-const FLY_DESCENT_FRAC = 1 - FLY_LIFT_FRAC - FLY_ASCENT_FRAC;
+// Step fraction: right-edge breakaway
+const CARD_LIFT_FRAC = 0.28;
+// Step fraction: ascent to a peak slightly above the deck
+const CARD_ASCENT_FRAC = 0.34;
+// Step fraction: downward “back” motion and fade-out (remaining portion up to 1)
+const CARD_DESCENT_FRAC = 1 - CARD_LIFT_FRAC - CARD_ASCENT_FRAC;
 
-/** Extra space above the visual height of the deck up to the peak */
-const FLY_PEAK_MARGIN = 130;
-/** Extra multiplier — raises the peak slightly above the calculated silhouette */
-const FLY_PEAK_EXTRA = 1.06;
-/** How far the card drops after the peak (+y = downward) */
-const FLY_DROP_Y = 220;
-/** Opacity stays at 1 until this portion of the descent — the downward motion from the peak remains visible */
-const FLY_DESCENT_VISIBLE_FRAC = 0.44;
-/** Portion of the downward fade-out at the end of the trajectory (runs in parallel with the remaining movement) */
-const FLY_DESCENT_FADE_FRAC = 0.38;
+// Extra space above the visual height of the deck up to the peak
+const CARD_PEAK_MARGIN = 130;
+// Extra multiplier — raises the peak slightly above the calculated silhouette
+const CARD_PEAK_EXTRA = 1.06;
+// How far the card drops after the peak (+y = downward)
+const CARD_DROP_Y = 220;
+// Opacity stays at 1 until this portion of the descent — the downward motion from the peak remains visible
+const CARD_DESCENT_VISIBLE_FRAC = 0.44;
+// Portion of the downward fade-out at the end of the trajectory (runs in parallel with the remaining movement)
+const CARD_DESCENT_FADE_FRAC = 0.38;
 
-/** Rotation during the breakaway phase (°): negative rotateZ for the right stack (top-right corner); positive for the mirrored version (top-left corner) */
-const FLY_LIFT_ROTATE = -22;
-/** Slight y-offset together with the tilt before the main fly-out */
-const FLY_LIFT_Y = -36;
-/** Tilt of lower layers (°): the sign determines which top corner is facing outward */
+// Rotation during the breakaway phase (°): negative rotateZ for the right stack (top-right corner); positive for the mirrored version (top-left corner)
+const CARD_LIFT_ROTATE = -22;
+// Slight y-offset together with the tilt before the main fly-out
+const CARD_LIFT_Y = -36;
+// Tilt of lower layers (°): the sign determines which top corner is facing outward
 const DECK_TILT = 3.2;
 
-function stackSlot(depth, mirror) {
-  const sign = mirror ? 1 : -1;
+function stackSlot(depth, reverse) {
+  const sign = reverse ? 1 : -1;
   return {
     x: 0,
     y: -depth * 14,
@@ -48,9 +47,9 @@ function stackSlot(depth, mirror) {
   };
 }
 
-/** Initial state: top card is straight; cards underneath form a fan of right (mirror=false) or left (mirror=true) top corners */
-function initialFanStack(i, mirror) {
-  const sign = mirror ? 1 : -1;
+// Initial state: top card is straight; cards underneath form a fan of right (reverse=false) or left (reverse=true) top corners
+function initialFanStack(i, reverse) {
+  const sign = reverse ? 1 : -1;
   if (i === 0) {
     return {
       x: 0,
@@ -117,25 +116,26 @@ export default function ShuffleCards() {
   const boardRef = useRef(null);
   const cardRefs = useRef([]);
   const cardRefs2 = useRef([]);
+  //Index for the active card so we can show topItem (light border on top) of the active card only
   const [activeIndex, setActiveIndex] = useState(0);
 
   useLayoutEffect(() => {
     const board = boardRef.current;
     if (!board) return;
 
-    const els = cardRefs.current.filter(Boolean);
-    const els2 = cardRefs2.current.filter(Boolean);
-    const n = els.length;
-    const n2 = els2.length;
-    const deckCount = Math.max(n, n2);
+    const cardsRefs = cardRefs.current.filter(Boolean);
+    const cardsRefs2 = cardRefs2.current.filter(Boolean);
+    const numberOfCards = cardsRefs.length;
+    const numberOfCards2 = cardsRefs2.length;
+    const deckCount = Math.max(numberOfCards, numberOfCards2);
     const steps = Math.max(1, deckCount - 1);
 
     const ctx = gsap.context(() => {
       const seg = 1 / steps;
 
-      const initDeck = (list, mirror) => {
+      const initDeck = (list, reverse) => {
         list.forEach((el, i) => {
-          const s = initialFanStack(i, mirror);
+          const s = initialFanStack(i, reverse);
           gsap.set(el, {
             xPercent: -50,
             yPercent: -50,
@@ -151,9 +151,10 @@ export default function ShuffleCards() {
         });
       };
 
-      initDeck(els, false);
-      initDeck(els2, true);
+      initDeck(cardsRefs, false);
+      initDeck(cardsRefs2, true);
 
+      //Timeline where we pin the board and shuffle the cards , starting when top of the board is coming to the top of the viewport
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: board,
@@ -171,35 +172,39 @@ export default function ShuffleCards() {
         },
       });
 
-      const flyAwayCard = (list, count, r, mirror) => {
-        const el = list[r];
-        if (!el) return;
+      const flyAwayCard = (list, count, index, reverse) => {
+        const card = list[index];
+        if (!card) return;
 
-        const liftRotate = mirror ? -FLY_LIFT_ROTATE : FLY_LIFT_ROTATE;
-        const descentRotate = mirror ? -6 : 6;
+        //Rotation of the card during the lift phase
+        const liftRotate = reverse ? -CARD_LIFT_ROTATE : CARD_LIFT_ROTATE;
+        const descentRotate = reverse ? -6 : 6;
 
-        const t0 = r * seg;
-        const tLiftEnd = t0 + seg * FLY_LIFT_FRAC;
-        const tPeakEnd = tLiftEnd + seg * FLY_ASCENT_FRAC;
+        //Time for the card to lift and peak
+        const timeToLift = index * seg;
+        const timeToLiftEnd = timeToLift + seg * CARD_LIFT_FRAC;
+        const timeToPeakEnd = timeToLiftEnd + seg * CARD_ASCENT_FRAC;
         const deckSpanY = (count - 1) * PEEK_UP + CARD_H * 0.46;
-        const flyPeakY = -(deckSpanY + FLY_PEAK_MARGIN) * FLY_PEAK_EXTRA;
+        const flyPeakY = -(deckSpanY + CARD_PEAK_MARGIN) * CARD_PEAK_EXTRA;
 
+        //Lift the card
         tl.to(
-          el,
+          card,
           {
             xPercent: -50,
             yPercent: -50,
             rotateZ: liftRotate,
-            y: FLY_LIFT_Y,
+            y: CARD_LIFT_Y,
             z: 44,
             ease: "power2.out",
-            duration: seg * FLY_LIFT_FRAC,
+            duration: seg * CARD_LIFT_FRAC,
           },
-          t0,
+          timeToLift,
         );
 
+        //Peak to where card can be lifted
         tl.to(
-          el,
+          card,
           {
             xPercent: -50,
             yPercent: -50,
@@ -207,71 +212,75 @@ export default function ShuffleCards() {
             z: 88,
             rotateZ: 0,
             ease: "power2.out",
-            duration: seg * FLY_ASCENT_FRAC,
+            duration: seg * CARD_ASCENT_FRAC,
           },
-          tLiftEnd,
+          timeToLiftEnd,
         );
 
-        const tDesc = seg * FLY_DESCENT_FRAC;
+        //Descend the card
+        const tDesc = seg * CARD_DESCENT_FRAC;
 
         tl.to(
-          el,
+          card,
           {
             xPercent: -50,
             yPercent: -50,
-            y: FLY_DROP_Y,
+            y: CARD_DROP_Y,
             z: -20,
             rotateZ: descentRotate,
             scale: 0.82,
             ease: "power2.in",
             duration: tDesc,
           },
-          tPeakEnd,
+          timeToPeakEnd,
         );
 
+        //Fade out the card when descending
         tl.to(
-          el,
+          card,
           {
             opacity: 0,
             ease: "power2.in",
-            duration: tDesc * FLY_DESCENT_FADE_FRAC,
+            duration: tDesc * CARD_DESCENT_FADE_FRAC,
           },
-          tPeakEnd + tDesc * FLY_DESCENT_VISIBLE_FRAC,
+          timeToPeakEnd + tDesc * CARD_DESCENT_VISIBLE_FRAC,
         );
       };
 
-      const restackDeck = (list, count, r, mirror) => {
-        for (let i = r + 1; i < count; i++) {
-          const el = list[i];
-          if (!el) continue;
-          const depth = i - r - 1;
-          const s = stackSlot(depth, mirror);
-          const t0 = r * seg;
+      //Restack the deck when the card is descending
+      const restackDeck = (list, count, index, reverse) => {
+        for (let i = index + 1; i < count; i++) {
+          const card = list[i];
+          if (!card) continue;
+          const depth = i - index - 1;
+          const slotPosition = stackSlot(depth, reverse);
+          const timteToRestack = index * seg;
+          //Move the card to the slot position after the card is flown away
           tl.to(
-            el,
+            card,
             {
               xPercent: -50,
               yPercent: -50,
-              x: s.x,
-              y: s.y,
-              z: s.z,
-              rotateZ: s.rotateZ,
-              rotateY: s.rotateY,
-              scale: s.scale,
+              x: slotPosition.x,
+              y: slotPosition.y,
+              z: slotPosition.z,
+              rotateZ: slotPosition.rotateZ,
+              rotateY: slotPosition.rotateY,
+              scale: slotPosition.scale,
               zIndex: 1000 - depth,
               ease: "none",
               duration: seg,
             },
-            t0,
+            timteToRestack,
           );
         }
       };
 
-      for (let r = 0; r < steps; r++) {
-        flyAwayCard(els, n, r, false);
-        flyAwayCard(els2, n2, r, true);
-        restackDeck(els, n, r, false);
-        restackDeck(els2, n2, r, true);
+      for (let index = 0; index < steps; index++) {
+        flyAwayCard(cardsRefs, numberOfCards, index, false);
+        flyAwayCard(cardsRefs2, numberOfCards2, index, true);
+        restackDeck(cardsRefs, numberOfCards, index, false);
+        restackDeck(cardsRefs2, numberOfCards2, index, true);
       }
     }, board);
 
@@ -324,8 +333,7 @@ export default function ShuffleCards() {
                     : ""
                 }`}
               >
-                {" "}
-                <div className={styles.topItem}></div>
+                <div className={styles.topItem} />
                 <div className={styles.badgeLeftCard}>{card.badge}</div>
                 <div className={styles.cardContent}>
                   <span className={styles.title}>{card.title}</span>
